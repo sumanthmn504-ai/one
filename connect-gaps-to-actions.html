@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect Gaps to Practical Actions</title>
+<style>
+  :root{--bg:#f6f7fb;--card:#fff;--text:#1d2433;--muted:#66708a;--accent:#5b4bdb;--warn:#b45309;--ok:#15803d;--border:#e2e5ef}
+  @media (prefers-color-scheme:dark){:root{--bg:#12141c;--card:#1b1e29;--text:#eceef5;--muted:#9aa3bd;--accent:#8b7dff;--warn:#fbbf24;--ok:#4ade80;--border:#2c3040}}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--text);padding:16px;max-width:720px;margin-inline:auto}
+  h1{font-size:1.3rem;margin:0 0 4px} p.sub{color:var(--muted);margin:0 0 16px;font-size:.9rem}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:12px}
+  label{font-size:.8rem;color:var(--muted);display:block;margin-bottom:4px}
+  select{width:100%;padding:10px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:1rem}
+  table{width:100%;border-collapse:collapse;font-size:.9rem;margin-top:10px}
+  td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--border)}
+  .gap{color:var(--warn);font-weight:600}.fine{color:var(--ok)}
+  .tag{display:inline-block;font-size:.7rem;padding:2px 8px;border-radius:99px;border:1px solid var(--border);color:var(--muted);margin-right:6px}
+  .tag.fix{color:var(--ok);border-color:var(--ok)} .tag.inst{color:var(--warn);border-color:var(--warn)}
+  textarea{width:100%;min-height:64px;margin-top:8px;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit}
+  button{padding:8px 14px;border-radius:8px;border:0;background:var(--accent);color:#fff;font-size:.9rem;margin:8px 8px 0 0}
+  button.ghost{background:transparent;color:var(--muted);border:1px solid var(--border)}
+  .why{font-size:.8rem;color:var(--muted);margin:6px 0 0}
+  .status{font-size:.8rem;margin-top:8px;font-weight:600}
+</style>
+</head>
+<body>
+<h1>Connect gaps to practical actions</h1>
+<p class="sub">Teacher-review action prompts linked to each access measure.</p>
+
+<div class="card">
+  <label for="scenario">Simulated school example</label>
+  <select id="scenario"></select>
+  <table id="measures"></table>
+</div>
+
+<div id="prompts"></div>
+
+<script>
+// ---- 1. Simulated examples (demo data, not real school findings) ----
+const SCENARIOS = {
+  "School A: few balls, shared ground": { playground: 45, equipment: 40, activityTime: 80, leadership: 70 },
+  "School B: PE period often cancelled": { playground: 85, equipment: 80, activityTime: 35, leadership: 75 },
+  "School C: same students lead every time": { playground: 80, equipment: 85, activityTime: 78, leadership: 30 },
+  "School D: no gaps": { playground: 90, equipment: 88, activityTime: 85, leadership: 82 }
+};
+
+// ---- 2. Measures: score = % of students with fair access ----
+const MEASURES = {
+  playground:   { label: "Playground access",       threshold: 60 },
+  equipment:    { label: "Equipment sharing",       threshold: 60 },
+  activityTime: { label: "Protected activity time", threshold: 60 },
+  leadership:   { label: "Captain/leader turns",    threshold: 60 }
+};
+
+// ---- 3. Rule-based action prompts (short, editable) ----
+// kind "fix"  = guaranteed fix; "instruction" = suggestion based on school findings
+const ACTIONS = [
+  { id: "rotate-playground", measure: "playground", kind: "instruction",
+    text: "Rotate playground access by class or grade each week so every group gets turns.",
+    why: "Shown when playground access is below the threshold. It is a suggestion; the teacher decides if it fits the school's timetable." },
+  { id: "share-equipment", measure: "equipment", kind: "instruction",
+    text: "Share equipment fairly: use a sign-out list and limit one item per small group.",
+    why: "Shown when equipment sharing is low. It does not add equipment; it spreads what exists." },
+  { id: "protect-time", measure: "activityTime", kind: "fix",
+    text: "Mark PE periods as protected in the timetable so they are not replaced by other subjects.",
+    why: "Shown when activity time is low. Blocking the slot in the timetable directly protects the time." },
+  { id: "rotate-captains", measure: "leadership", kind: "instruction",
+    text: "Rotate captain turns using a name list so every student leads at least once a term.",
+    why: "Shown when the same students lead repeatedly. Teacher reviews the rota before use." }
+];
+
+// ---- 4. Logic ----
+const findGaps = scores =>
+  Object.keys(MEASURES).filter(k => scores[k] < MEASURES[k].threshold);
+const actionsFor = gaps => ACTIONS.filter(a => gaps.includes(a.measure));
+
+// ---- 5. Rendering ----
+const $ = id => document.getElementById(id);
+const sel = $("scenario");
+Object.keys(SCENARIOS).forEach(n => sel.add(new Option(n, n)));
+
+function render() {
+  const scores = SCENARIOS[sel.value];
+  const gaps = findGaps(scores);
+
+  $("measures").innerHTML = "<tr><th>Measure</th><th>Score</th><th>Status</th></tr>" +
+    Object.keys(MEASURES).map(k => {
+      const isGap = gaps.includes(k);
+      return `<tr><td>${MEASURES[k].label}</td><td>${scores[k]}%</td>
+        <td class="${isGap ? "gap" : "fine"}">${isGap ? "Access gap" : "OK"}</td></tr>`;
+    }).join("");
+
+  const list = actionsFor(gaps);
+  const box = $("prompts");
+  box.innerHTML = "";
+  if (!list.length) {
+    box.innerHTML = '<div class="card">No access gaps found, so no actions to review.</div>';
+    return;
+  }
+  list.forEach(a => {
+    const div = document.createElement("div");
+    div.className = "card";
+    div.innerHTML = `
+      <span class="tag ${a.kind === "fix" ? "fix" : "inst"}">${a.kind === "fix" ? "Guaranteed fix" : "Instruction"}</span>
+      <span class="tag">${MEASURES[a.measure].label}</span>
+      <textarea aria-label="Action text">${a.text}</textarea>
+      <p class="why">${a.why}</p>
+      <button data-s="Approved by teacher">Approve</button>
+      <button class="ghost" data-s="Dismissed by teacher">Dismiss</button>
+      <div class="status"></div>`;
+    div.querySelectorAll("button").forEach(b =>
+      b.onclick = () => div.querySelector(".status").textContent = b.dataset.s);
+    box.appendChild(div);
+  });
+}
+sel.onchange = render;
+render();
+</script>
+</body>
+</html>
